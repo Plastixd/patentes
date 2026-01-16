@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Patentes Cloud</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    
+    <style>
+        :root { --primary: #3498db; --secondary: #2ecc71; --bg: #f0f4f8; }
+        body { margin: 0; height: 100vh; display: flex; justify-content: center; align-items: center; font-family: 'Segoe UI', sans-serif; background-color: var(--bg); }
+        .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 350px; }
+        
+        .tabs { display: flex; margin-bottom: 20px; border-bottom: 2px solid #eee; }
+        .tab { flex: 1; padding: 10px; cursor: pointer; text-align: center; font-weight: bold; color: #95a5a6; transition: 0.3s; }
+        .tab.active { color: var(--primary); border-bottom: 2px solid var(--primary); }
+        
+        .contenido-tab { display: none; }
+        .contenido-tab.active { display: block; }
+        
+        input { width: 100%; padding: 12px; margin-bottom: 12px; border: 2px solid #dce4ec; border-radius: 8px; box-sizing: border-box; font-size: 15px; }
+        .btn { width: 100%; padding: 12px; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn-buscar { background-color: var(--primary); }
+        .btn-cargar { background-color: var(--secondary); }
+        .btn:hover { opacity: 0.9; }
+
+        #cuadroRespuesta { margin-top: 20px; padding: 15px; background-color: #fdfdfd; border: 2px dashed #edf2f7; border-radius: 10px; font-size: 14px; min-height: 60px; }
+        .dato { font-weight: bold; color: #2c3e50; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="tabs">
+        <div id="tabBtnBuscar" class="tab active" onclick="cambiarTab('buscar')">BUSCAR</div>
+        <div id="tabBtnCargar" class="tab" onclick="solicitarAcceso()">CARGAR</div>
+    </div>
+
+    <div id="tab-buscar" class="contenido-tab active">
+        <input type="text" id="patenteBuscar" placeholder="Patente..." maxlength="7" style="text-transform: uppercase;">
+        <button class="btn btn-buscar" onclick="buscarEnFirebase()">BUSCAR REGISTRO</button>
+    </div>
+
+    <div id="tab-cargar" class="contenido-tab">
+        <p style="font-size: 12px; color: var(--secondary); font-weight: bold; margin-bottom: 10px;">🔓 MODO EDITOR ACTIVO</p>
+        <input type="text" id="nuevaPatente" placeholder="Nueva Patente" maxlength="7" style="text-transform: uppercase;">
+        <input type="text" id="nuevoTitular" placeholder="Nombre del Titular">
+        <input type="text" id="nuevoModelo" placeholder="Modelo del Auto">
+        <button class="btn btn-cargar" onclick="guardarEnFirebase()">GUARDAR EN NUBE</button>
+    </div>
+
+    <div id="cuadroRespuesta">
+        <p id="mensajeEstado" style="text-align:center; color:#95a5a6;">Esperando acción...</p>
+    </div>
+</div>
+
+<script>
+    
+	const firebaseConfig = {
+	  apiKey: "AIzaSyDzbkSOs8JnvRVvFWs_qZB0-c0MxFPvvhY",
+	  authDomain: "patentes-e57fa.firebaseapp.com",
+	  databaseURL: "https://patentes-e57fa-default-rtdb.firebaseio.com",
+	  projectId: "patentes-e57fa",
+	  storageBucket: "patentes-e57fa.firebasestorage.app",
+	  messagingSenderId: "925966940641",
+	  appId: "1:925966940641:web:ce8c41bec09c801ee13aa0"
+	};
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+
+    const PASSWORD_CARGA = "CAB123";
+    let accesoConcedido = false;
+
+    function solicitarAcceso() {
+        if (accesoConcedido) {
+            cambiarTab('cargar');
+            return;
+        }
+
+        const pass = prompt("Ingrese la contraseña de administrador para cargar datos:");
+        if (pass === PASSWORD_CARGA) {
+            accesoConcedido = true;
+            cambiarTab('cargar');
+        } else if (pass !== null) {
+            alert("Contraseña incorrecta");
+        }
+    }
+
+    function cambiarTab(tipo) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.contenido-tab').forEach(c => c.classList.remove('active'));
+
+        if (tipo === 'buscar') {
+            document.getElementById('tabBtnBuscar').classList.add('active');
+            document.getElementById('tab-buscar').classList.add('active');
+        } else {
+            document.getElementById('tabBtnCargar').classList.add('active');
+            document.getElementById('tab-cargar').classList.add('active');
+        }
+        document.getElementById('cuadroRespuesta').innerHTML = '<p style="text-align:center; color:#95a5a6;">Listo.</p>';
+    }
+
+
+    function buscarEnFirebase() {
+        const patente = document.getElementById('patenteBuscar').value.trim().toUpperCase();
+        const visor = document.getElementById('cuadroRespuesta');
+        if (!patente) return;
+
+        visor.innerHTML = "Consultando nube...";
+
+        database.ref('vehiculos/' + patente).once('value', (snapshot) => {
+            const datos = snapshot.val();
+            if (datos) {
+                visor.innerHTML = `
+                    <span style="color:var(--primary); font-weight:bold;">✓ REGISTRO ENCONTRADO</span><br>
+                    <div style="margin-top:8px;">
+                        Titular: <span class="dato">${datos.titular}</span><br>
+                        Modelo: <span class="dato">${datos.modelo}</span><br>
+                        Patente: <span class="dato">${datos.patente}</span>
+                    </div>
+                `;
+            } else {
+                visor.innerHTML = `<span style="color:red; font-weight:bold;">✗ Sin resultados para ${patente}</span>`;
+            }
+        });
+    }
+
+    function guardarEnFirebase() {
+        const pat = document.getElementById('nuevaPatente').value.trim().toUpperCase();
+        const tit = document.getElementById('nuevoTitular').value.trim();
+        const mod = document.getElementById('nuevoModelo').value.trim();
+        const visor = document.getElementById('cuadroRespuesta');
+
+        if (!pat || !tit || !mod) {
+            alert("Todos los campos son obligatorios");
+            return;
+        }
+
+        database.ref('vehiculos/' + pat).set({
+            titular: tit,
+            modelo: mod,
+            patente: pat
+        }).then(() => {
+            visor.innerHTML = `<span style="color:var(--secondary); font-weight:bold;">✅ ÉXITO:</span><br>Vehículo ${pat} guardado correctamente.`;
+            document.getElementById('nuevaPatente').value = "";
+            document.getElementById('nuevoTitular').value = "";
+            document.getElementById('nuevoModelo').value = "";
+        });
+    }
+</script>
+
+</body>
+</html>
